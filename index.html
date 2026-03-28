@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema Executivo | Clebson Carlos<p>Serviços de Plantão.</p> </title>
+    <style>
+        :root {
+            --bg-principal: #0a0a0a;
+            --bg-card: rgba(255, 255, 255, 0.03);
+            --azul-detalhe: #87CEEB;
+            --texto: #e0e0e0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        body { background-color: #000; height: 100vh; overflow: hidden; color: var(--texto); }
+
+        #tela-login {
+            height: 100vh; width: 100%; display: flex; align-items: center; justify-content: center;
+            position: fixed; top: 0; left: 0; z-index: 5000;
+            background: radial-gradient(circle at center, #1a1a1a 0%, #000 100%);
+        }
+        
+        #tela-pause { 
+            display: none; height: 100vh; width: 100%; align-items: center; justify-content: center;
+            position: fixed; top: 0; left: 0; z-index: 4000; 
+            background: #000; cursor: pointer; text-align: center; flex-direction: column;
+        }
+
+        #painel-principal {
+            display: none; height: 100vh; width: 100%; grid-template-columns: 260px 1fr 280px;
+            background-color: var(--bg-principal); opacity: 0; transition: 0.5s;
+        }
+
+        .sidebar { background: #050505; padding: 20px; display: flex; flex-direction: column; gap: 15px; border-right: 1px solid rgba(255,255,255,0.05); }
+        .content { padding: 25px; display: flex; flex-direction: column; gap: 15px; overflow: hidden; }
+        .card { background: var(--bg-card); border-radius: 8px; padding: 15px; border: 1px solid rgba(255,255,255,0.08); }
+
+        #diario-editor {
+            flex: 1; background: rgba(255,255,255,0.01); border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 4px; padding: 25px; color: #fff; overflow-y: auto; outline: none; font-size: 16px; line-height: 1.8;
+        }
+
+        .btn-exec {
+            width: 100%; padding: 12px; background: transparent; border: 1px solid rgba(135, 206, 235, 0.4);
+            color: var(--azul-detalhe); font-size: 0.7rem; font-weight: bold; cursor: pointer; letter-spacing: 2px; text-transform: uppercase;
+        }
+        .btn-exec:hover { background: var(--azul-detalhe); color: #000; }
+
+        .relogio { font-family: monospace; font-size: 1.5rem; color: var(--azul-detalhe); text-align: center; margin-bottom: 10px; }
+        
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; font-size: 0.7rem; }
+        .dia-btn { padding: 5px; cursor: pointer; border-radius: 3px; color: #666; transition: 0.3s; position: relative; }
+        .dia-btn:hover { background: rgba(255,255,255,0.1); }
+        .tem-nota::after { content: ''; position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; background: var(--azul-detalhe); border-radius: 50%; }
+        .hoje { border-bottom: 2px solid var(--azul-detalhe); color: var(--azul-detalhe) !important; font-weight: bold; }
+        .ativo { background: var(--azul-detalhe) !important; color: #000 !important; }
+        
+        @media print { .sidebar, header { display: none; } #painel-principal { display: block; } #diario-editor { border:none; } }
+    </style>
+</head>
+<body onmousemove="resetInatividade()" onkeydown="resetInatividade()" onload="document.getElementById('pass').focus()">
+
+    <div id="tela-login">
+        <div style="text-align:center; width:300px;">
+            <h1 style="letter-spacing:10px; font-size:0.9rem; color:var(--azul-detalhe); margin-bottom: 5px;">SISTEMA</h1>
+            <h2 style="margin-bottom:40px; font-weight: 200;">Clebson Carlos</h2>
+            <input type="password" id="pass" placeholder="SENHA" onkeypress="if(event.key === 'Enter') autenticar()"
+                   style="width:100%; background:transparent; border:none; border-bottom:1px solid #444; color:#fff; text-align:center; padding:12px; outline:none; margin-bottom:25px; letter-spacing: 5px;">
+            <button onclick="autenticar()" class="btn-exec">ENTRAR</button>
+        </div>
+    </div>
+
+    <div id="tela-pause" onclick="desbloquear()">
+        <p style="color:var(--azul-detalhe); letter-spacing:8px; font-size: 1.2rem;">SISTEMA EM PAUSA</p>
+        <span style="font-size:0.6rem; opacity:0.5; color:#fff; letter-spacing:2px; margin-top: 20px;">Clique para retornar</span>
+    </div>
+
+    <div id="painel-principal">
+        <aside class="sidebar">
+            <div class="relogio" id="relogio">00:00:00</div>
+            <div class="card">
+                <input type="text" id="busca-input" oninput="pesquisarNotas()" placeholder="BUSCAR NOTA..." style="width:100%; background:transparent; border:none; border-bottom:1px solid #333; color:var(--azul-detalhe); font-size:0.7rem; outline:none; margin-bottom:10px;">
+                <div id="resultados-busca" style="margin-top:10px; font-size:0.65rem; max-height:120px; overflow-y:auto; color: #888;"></div>
+            </div>
+            <div class="card"><div id="calendar-mini" class="calendar-grid"></div></div>
+            <div style="display:flex; flex-direction:column; gap:5px;">
+                <button onclick="exportarDados()" class="btn-exec" style="font-size:0.5rem; border-color:rgba(255,255,255,0.1);">📦 EXPORTAR</button>
+                <button onclick="document.getElementById('inputImport').click()" class="btn-exec" style="font-size:0.5rem; border-color:rgba(255,255,255,0.1);">📥 IMPORTAR</button>
+                <input type="file" id="inputImport" accept=".json" style="display:none" onchange="importarDados(this)">
+            </div>
+            <button onclick="location.reload()" class="btn-exec" style="margin-top:auto; color:#ff6b6b; border-color:#500;">LOGOUT</button>
+        </aside>
+
+        <main class="content">
+            <header style="display:flex; justify-content: space-between; align-items: center;">
+                <h3 id="titulo-diario" style="color:var(--azul-detalhe); font-size:0.8rem; letter-spacing: 1px;">SISTEMA LOCAL</h3>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn-exec" style="width:auto; padding:5px 15px;" onclick="document.getElementById('inputFoto').click()">📎 IMAGEM</button>
+                    <button class="btn-exec" style="width:auto; padding:5px 15px;" onclick="window.print()">🖨️ PDF</button>
+                </div>
+            </header>
+            <input type="file" id="inputFoto" accept="image/*" style="display:none" onchange="adicionarImagem(this)">
+            <div id="diario-editor" contenteditable="true" oninput="salvarLocal()"></div>
+            <div id="status-salvamento" style="text-align:right; font-size:0.6rem; opacity:0.4; margin-top:5px;">Pronto.</div>
+        </main>
+
+        <aside class="sidebar" style="border-left:1px solid rgba(255,255,255,0.05);">
+            <div class="card" style="height:100%; display:flex; align-items:center; justify-content:center; padding: 20px;">
+                <p id="frase-dia" style="font-style:italic; text-align:center; color:var(--azul-detalhe); font-size:0.8rem;"></p>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        const frases = [
+            "A persistência vence o talento.",
+            "Onde há foco, a energia flui.",
+            "O conhecimento é a única arma contra a mediocridade.",
+            "O sucesso é a soma de pequenos esforços repetidos.",
+            "Grandes jornadas começam com um único passo.",
+            "Seus dados estão protegidos sob sua própria guarda."
+        ];
+
+        let dataSelecionada = "";
+        let dadosLocais = JSON.parse(localStorage.getItem('meuDiario_Clebson')) || {};
+        let tempoInatividade = 0;
+
+        function autenticar() {
+            if(document.getElementById('pass').value === "admin7") {
+                document.getElementById('tela-login').style.display = 'none';
+                document.getElementById('painel-principal').style.display = 'grid';
+                setTimeout(() => document.getElementById('painel-principal').style.opacity = '1', 50);
+                inicializarSistema();
+            } else { alert("ACESSO NEGADO"); }
+        }
+
+        function inicializarSistema() {
+            atualizarRelogio();
+            document.getElementById('frase-dia').innerText = `"${frases[Math.floor(Math.random() * frases.length)]}"`;
+            const hoje = new Date();
+            buildCalendar(hoje.getMonth(), hoje.getFullYear());
+            selecionarData(hoje.getDate(), hoje.getMonth(), hoje.getFullYear());
+            setInterval(checarInatividade, 60000);
+        }
+
+        function atualizarRelogio() {
+            document.getElementById('relogio').innerText = new Date().toLocaleTimeString('pt-BR');
+            setTimeout(atualizarRelogio, 1000);
+        }
+
+        function selecionarData(dia, mes, ano) {
+            dataSelecionada = `${ano}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+            document.getElementById('titulo-diario').innerText = `DATA: ${dataSelecionada.replace(/-/g, '/')}`;
+            document.getElementById('diario-editor').innerHTML = dadosLocais[dataSelecionada] || "";
+            
+            document.querySelectorAll('.dia-btn').forEach(b => b.classList.remove('ativo'));
+            const el = document.getElementById(`dia-${dia}`);
+            if(el) el.classList.add('ativo');
+        }
+
+        function salvarLocal() {
+            const status = document.getElementById('status-salvamento');
+            status.innerText = "Salvando...";
+            const editorConteudo = document.getElementById('diario-editor').innerHTML;
+            
+            if(editorConteudo.trim() === "" || editorConteudo === "<br>") {
+                delete dadosLocais[dataSelecionada];
+            } else {
+                dadosLocais[dataSelecionada] = editorConteudo;
+            }
+            
+            localStorage.setItem('meuDiario_Clebson', JSON.stringify(dadosLocais));
+            buildCalendar(new Date().getMonth(), new Date().getFullYear()); // Atualiza indicadores do calendário
+            setTimeout(() => { status.innerText = "Salvo Localmente"; }, 300);
+        }
+
+        function buildCalendar(mes, ano) {
+            const mini = document.getElementById('calendar-mini');
+            mini.innerHTML = "";
+            const diasMes = new Date(ano, mes + 1, 0).getDate();
+            const hoje = new Date().getDate();
+            for(let i = 1; i <= diasMes; i++) {
+                const dataChave = `${ano}-${String(mes + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+                const btn = document.createElement('div');
+                btn.innerText = i; btn.id = `dia-${i}`;
+                btn.className = `dia-btn ${i === hoje ? 'hoje' : ''} ${dadosLocais[dataChave] ? 'tem-nota' : ''}`;
+                btn.onclick = () => selecionarData(i, mes, ano);
+                mini.appendChild(btn);
+            }
+        }
+
+        function exportarDados() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(dadosLocais, null, 2));
+            const dlAnchor = document.createElement('a');
+            dlAnchor.setAttribute("href", dataStr);
+            dlAnchor.setAttribute("download", `backup_clebson_${new Date().toLocaleDateString()}.json`);
+            dlAnchor.click();
+        }
+
+        function importarDados(input) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const json = JSON.parse(e.target.result);
+                    if(confirm("Substituir notas atuais pelo backup?")) {
+                        dadosLocais = json;
+                        localStorage.setItem('meuDiario_Clebson', JSON.stringify(dadosLocais));
+                        location.reload();
+                    }
+                } catch(err) { alert("Arquivo inválido!"); }
+            };
+            reader.readAsText(input.files);
+        }
+
+        function adicionarImagem(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = `<img src="${e.target.result}" style="max-width:100%; border-radius:5px; margin:10px 0;">`;
+                    document.getElementById('diario-editor').focus();
+                    document.execCommand('insertHTML', false, img);
+                    salvarLocal();
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function pesquisarNotas() {
+            const termo = document.getElementById('busca-input').value.toLowerCase();
+            const resultados = document.getElementById('resultados-busca');
+            resultados.innerHTML = "";
+            if(!termo) return;
+            for(let data in dadosLocais) {
+                if(dadosLocais[data].toLowerCase().includes(termo)) {
+                    const item = document.createElement('div');
+                    item.style = "padding:5px; border-bottom:1px solid #222; cursor:pointer; color:var(--azul-detalhe);";
+                    item.innerText = "📅 " + data;
+                    item.onclick = () => {
+                        const p = data.split('-');
+                        selecionarData(parseInt(p[2]), parseInt(p[1])-1, parseInt(p[0]));
+                    };
+                    resultados.appendChild(item);
+                }
+            }
+        }
+
+        function resetInatividade() { tempoInatividade = 0; }
+        function checarInatividade() {
+            tempoInatividade++;
+            if (tempoInatividade >= 10) {
+                document.getElementById('tela-pause').style.display = 'flex';
+                document.getElementById('painel-principal').style.opacity = '0';
+            }
+        }
+        function desbloquear() {
+            document.getElementById('tela-pause').style.display = 'none';
+            document.getElementById('painel-principal').style.opacity = '1';
+            resetInatividade();
+        }
+    </script>
+</body>
+</html>
